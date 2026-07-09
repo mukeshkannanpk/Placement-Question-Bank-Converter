@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>PDF Question Extractor</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <style>
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background-color: #f3f4f6;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+      color: #111827;
+    }
+
+    h1 {
+      margin-top: 40px;
+      font-size: 2rem;
+      color: #1e3a8a;
+    }
+
+    .container {
+      background: white;
+      border-radius: 12px;
+      padding: 30px 40px;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+      width: 90%;
+      max-width: 700px;
+      margin: 30px 0;
+    }
+
+    .drop-area {
+      border: 2px dashed #60a5fa;
+      background-color: #eff6ff;
+      padding: 40px 20px;
+      border-radius: 12px;
+      text-align: center;
+      cursor: pointer;
+      transition: 0.3s ease;
+    }
+
+    .drop-area.hover {
+      background-color: #dbeafe;
+      border-color: #3b82f6;
+    }
+
+    .file-list {
+      margin-top: 20px;
+    }
+
+    .file-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #f9fafb;
+      border: 1px solid #d1d5db;
+      padding: 10px;
+      border-radius: 8px;
+      margin-top: 10px;
+    }
+
+    .file-item label {
+      font-size: 0.9rem;
+      color: #111827;
+    }
+
+    .extract-btn {
+      margin-top: 20px;
+      background-color: #1e40af;
+      color: white;
+      padding: 12px 24px;
+      border: none;
+      border-radius: 8px;
+      font-size: 1rem;
+      cursor: pointer;
+      width: 100%;
+    }
+
+    .extract-btn:hover {
+      background-color: #1a37a0;
+    }
+
+    .downloads {
+      margin-top: 30px;
+    }
+
+    .download-link {
+      display: block;
+      margin-top: 10px;
+      color: #1e40af;
+      font-weight: 500;
+    }
+
+    .message {
+      margin-top: 20px;
+      font-weight: 500;
+      display: none;
+    }
+
+    #loadingSpinner {
+      color: #1e3a8a;
+    }
+
+    #successMsg {
+      color: green;
+    }
+
+    #errorMsg {
+      color: red;
+    }
+  </style>
+</head>
+<body>
+  <h1>PDF Question Extractor</h1>
+  <div class="container">
+    <form id="uploadForm" method="post" enctype="multipart/form-data">
+      <div class="drop-area" id="drop-area">
+        <input type="file" name="pdfs" id="fileElem" accept=".pdf" multiple hidden>
+        <p id="drop-text">📄 Drop PDF(s) here or <span class="browse">browse</span></p>
+      </div>
+
+      <div class="file-list" id="file-list"></div>
+      <input type="hidden" name="with_images[]" id="imageIndexes" />
+
+      <button type="submit" class="extract-btn" id="extractBtn" style="display:none;">Extract Files</button>
+
+      <!-- Messages -->
+      <div class="message" id="loadingSpinner">⏳ Extracting... Please wait</div>
+      <div class="message" id="successMsg">✅ Extraction completed successfully!</div>
+      <div class="message" id="errorMsg">❌ Something went wrong. Please try again.</div>
+    </form>
+
+    {% if files %}
+    <div class="downloads">
+      <h3>Downloads</h3>
+      <a href="{{ url_for('download', filename=master_zip) }}" class="download-link">⬇️ Download All Results (ZIP)</a>
+      {% for f in files %}
+        <a href="{{ url_for('download', filename=f.output) }}" class="download-link">📥 {{ f.output }}</a>
+      {% endfor %}
+    </div>
+    <script>
+      document.getElementById("loadingSpinner").style.display = "none";
+      document.getElementById("successMsg").style.display = "block";
+      document.getElementById("extractBtn").disabled = false;
+    </script>
+    {% endif %}
+  </div>
+
+  <script>
+    const dropArea = document.getElementById("drop-area");
+    const fileInput = document.getElementById("fileElem");
+    const fileList = document.getElementById("file-list");
+    const extractBtn = document.getElementById("extractBtn");
+    const spinner = document.getElementById("loadingSpinner");
+    const success = document.getElementById("successMsg");
+    const error = document.getElementById("errorMsg");
+
+    dropArea.addEventListener("click", () => fileInput.click());
+
+    dropArea.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropArea.classList.add("hover");
+    });
+
+    dropArea.addEventListener("dragleave", () => {
+      dropArea.classList.remove("hover");
+    });
+
+    dropArea.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropArea.classList.remove("hover");
+      fileInput.files = e.dataTransfer.files;
+      updateFileList();
+    });
+
+    fileInput.addEventListener("change", updateFileList);
+
+    function updateFileList() {
+      fileList.innerHTML = "";
+      extractBtn.style.display = "block";
+
+      Array.from(fileInput.files).forEach((file, index) => {
+        const fileRow = document.createElement("div");
+        fileRow.classList.add("file-item");
+
+        const label = document.createElement("label");
+        label.textContent = file.name;
+
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.name = "with_images[]";
+        checkbox.value = index;
+
+        fileRow.appendChild(label);
+        fileRow.appendChild(checkbox);
+        fileList.appendChild(fileRow);
+      });
+    }
+
+    document.getElementById("uploadForm").addEventListener("submit", function (e) {
+      success.style.display = "none";
+      error.style.display = "none";
+
+      if (!fileInput.files.length) {
+        e.preventDefault();
+        alert("Please upload at least one PDF.");
+        return;
+      }
+
+      spinner.style.display = "block";
+      extractBtn.disabled = true;
+    });
+  </script>
+</body>
+</html>
